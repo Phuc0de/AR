@@ -1,9 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 
 namespace FireDrill
 {
-    /// <summary>Main state machine orchestrating start, scenario select, calibration, countdown, and drill.</summary>
+    /// <summary>Main state machine orchestrating start, scenario select, calibration, countdown, drill, and result.</summary>
     public class DrillManager : MonoBehaviour
     {
         public enum DrillState
@@ -14,7 +15,8 @@ namespace FireDrill
             CalibrateStart,
             CalibrateEnd,
             Countdown,
-            Drill
+            Drill,
+            Result
         }
 
         [Header("Configuration")]
@@ -31,15 +33,23 @@ namespace FireDrill
         ScenarioDatabase database;
         ScenarioDefinition activeScenario;
         readonly CalibrationController calibration = new CalibrationController();
+        readonly List<Vector2> learnerPath = new List<Vector2>();
 
         DrillState state = DrillState.Start;
         GameObject spawnedRoot;
+        FireHazard fireHazard;
+        BagTrap bagTrap;
+        ExitZone exitZone;
+
         float countdownTimer;
         int lastCountdownWhole = -1;
         float drillElapsed;
+        float pathSampleTimer;
         int lastTimerWhole = -1;
         string cachedTimerText = "00:00";
         string currentHint = UiText.DrillStartedHint;
+        int hazardContacts;
+        bool touchedFire;
 
         void Awake()
         {
@@ -71,6 +81,9 @@ namespace FireDrill
             drillUi.OnScenarioSelected += HandleScenarioSelected;
             drillUi.OnBackClicked += HandleBackToStart;
             drillUi.OnQuitDrillClicked += HandleQuitDrill;
+            drillUi.OnTryAgainClicked += HandleTryAgain;
+            drillUi.OnHomeClicked += HandleBackToStart;
+            drillUi.OnDebriefClicked += HandleDebriefPlaceholder;
         }
 
         void Start()
@@ -124,6 +137,33 @@ namespace FireDrill
         {
             CleanupSpawned();
             EnterStart();
+        }
+
+        void HandleTryAgain()
+        {
+            if (activeScenario == null)
+            {
+                EnterStart();
+                return;
+            }
+
+            CleanupSpawned();
+            calibration.Reset();
+            spawnedRoot = new GameObject("DrillWorldRoot");
+            if (planeManager == null || planeManager.trackables.count > 0)
+            {
+                EnterCalibrateStart();
+            }
+            else
+            {
+                state = DrillState.ScanFloor;
+                drillUi.ShowScanFloor();
+            }
+        }
+
+        void HandleDebriefPlaceholder()
+        {
+            // Debrief quiz screen is wired in M3.
         }
 
         void EnterStart()
@@ -202,6 +242,17 @@ namespace FireDrill
         {
             if (activeScenario == null || activeScenario.items == null) return;
 
+            fireHazard = null;
+            bagTrap = null;
+            exitZone = null;
+
+            Vector3 doorBPos = Vector3.zero;
+            float doorBRadius = 0.8f;
+            Vector3 assemblyPos = Vector3.zero;
+            float assemblyRadius = 0.8f;
+            bool hasDoorB = false;
+            bool hasAssembly = false;
+
             for (int i = 0; i < activeScenario.items.Length; i++)
             {
                 ScenarioItemData item = activeScenario.items[i];
@@ -211,12 +262,59 @@ namespace FireDrill
                     calibration.Forward,
                     calibration.RoomLength,
                     item);
-                placeholderFactory.SpawnScenarioItem(
+                GameObject spawned = placeholderFactory.SpawnScenarioItem(
                     item,
                     worldPos,
                     calibration.Forward,
                     calibration.RadiusScale,
                     spawnedRoot.transform);
+
+                if (item.kind == "Fire")
+                {
+                    ParticleSystem firePs = FireHazard.CreateProceduralFireParticles(
+                        spawnedRoot.transform,
+                        worldPos,
+                        placeholderFactory.GetSoftParticleTexture());
+                    fireHazard = new FireHazard(
+                        worldPos,
+                        calibration.RadiusScale,
+                        database.tuning,
+                        spawned != null ? spawned.transform : null,
+                        firePs);
+                }
+                else if (item.kind == "Bag")
+                {
+                    bagTrap = new BagTrap(
+                        worldPos,
+                        item.radius,
+                        calibration.RadiusScale,
+                        database.tuning.hazardRearmMargin);
+                }
+                else if (item.kind == "Exit")
+                {
+                    doorBPos = worldPos;
+                    doorBRadius = item.radius;
+                    hasDoorB = true;
+                }
+                else if (item.kind == "AssemblyPoint")
+                {
+                    assemblyPos = worldPos;
+                    assemblyRadius = item.radius;
+                    hasAssembly = true;
+                }
+            }
+
+            if (hasDoorB && hasAssembly)
+            {
+                Transform ring = ExitZone.CreateProgressRing(spawnedRoot.transform, assemblyPos);
+                exitZone = new ExitZone(
+                    doorBPos,
+                    doorBRadius,
+                    assemblyPos,
+                    assemblyRadius,
+                    calibration.RadiusScale,
+                    database.tuning.assemblyHoldSeconds,
+                    ring);
             }
         }
 
@@ -249,7 +347,12 @@ namespace FireDrill
         {
             state = DrillState.Drill;
             drillElapsed = 0f;
+            pathSampleTimer = 0f;
             lastTimerWhole = -1;
+            hazardContacts = 0;
+            touchedFire = false;
+            learnerPath.Clear();
+            Haptics.Reset();
             currentHint = UiText.DrillStartedHint;
             fpsMeter.ResetDrillStats();
             UpdateTimerCache();
@@ -259,8 +362,95 @@ namespace FireDrill
         void UpdateDrill(float dt)
         {
             drillElapsed += dt;
+            Vector3 camPos = arCamera != null ? arCamera.transform.position : calibration.StartPoint;
+
+            pathSampleTimer += dt;
+            if (pathSampleTimer >= database.tuning.pathSampleInterval)
+            {
+                pathSampleTimer = 0f;
+                learnerPath.Add(new Vector2(camPos.x, camPos.z));
+            }
+
+            if (fireHazard != null)
+            {
+                fireHazard.UpdateSpread(drillElapsed);
+                if (fireHazard.CheckLearner(camPos, out bool burnedInCore, out bool enteredFireZone))
+                {
+                    if (burnedInCore)
+                    {
+                        Haptics.Trigger(Time.unscaledTime);
+                        FinishDrill(false, UiText.FailBurned);
+                        return;
+                    }
+
+                    if (enteredFireZone)
+                    {
+                        hazardContacts++;
+                        touchedFire = true;
+                        currentHint = UiText.WarningNearFire;
+                        Haptics.Trigger(Time.unscaledTime);
+                        drillUi.TriggerRedFlash();
+                    }
+                }
+            }
+
+            if (bagTrap != null && bagTrap.CheckLearner(camPos))
+            {
+                hazardContacts++;
+                currentHint = UiText.WarningBagTrap;
+                Haptics.Trigger(Time.unscaledTime);
+            }
+
+            if (exitZone != null)
+            {
+                bool insideAssembly = exitZone.Update(camPos, dt, out bool justReachedDoorB, out bool completedAssembly);
+                if (justReachedDoorB)
+                {
+                    currentHint = UiText.HintGoToAssembly;
+                }
+                else if (insideAssembly)
+                {
+                    currentHint = UiText.HintHoldAssembly;
+                }
+
+                if (completedAssembly)
+                {
+                    FinishDrill(true, string.Empty);
+                    return;
+                }
+            }
+
+            if (drillElapsed >= database.tuning.timeoutSeconds)
+            {
+                Haptics.Trigger(Time.unscaledTime);
+                FinishDrill(false, UiText.FailTimeout);
+                return;
+            }
+
             UpdateTimerCache();
             drillUi.ShowDrillHud(cachedTimerText, currentHint, fpsMeter.CachedLabel);
+        }
+
+        void FinishDrill(bool reachedAssemblyPoint, string failReason)
+        {
+            state = DrillState.Result;
+            DrillResultData result = DrillResultBuilder.Build(
+                reachedAssemblyPoint,
+                failReason,
+                drillElapsed,
+                hazardContacts,
+                0,
+                bagTrap != null && bagTrap.TriggeredOnce,
+                touchedFire,
+                exitZone != null && exitZone.ReachedDoorB,
+                true,
+                1.0f,
+                fpsMeter.AverageDrillFps,
+                fpsMeter.MinDrillFps,
+                database.tuning);
+
+            CleanupSpawned();
+            drillUi.ShowResult(result);
         }
 
         void UpdateTimerCache()
@@ -275,6 +465,9 @@ namespace FireDrill
 
         void CleanupSpawned()
         {
+            fireHazard = null;
+            bagTrap = null;
+            exitZone = null;
             if (spawnedRoot != null)
             {
                 Destroy(spawnedRoot);

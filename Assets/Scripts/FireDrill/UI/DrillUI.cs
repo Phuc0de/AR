@@ -25,6 +25,13 @@ namespace FireDrill
         Text timerText;
         Text hintText;
         Text fpsText;
+        Image redFlashOverlay;
+        float redFlashAlpha;
+
+        GameObject resultPanel;
+        Text resultHeaderText;
+        Text resultStatsText;
+        Text resultActionsText;
 
         Rect lastSafeArea;
         Font fallbackFont;
@@ -33,6 +40,9 @@ namespace FireDrill
         public event Action<int> OnScenarioSelected;
         public event Action OnBackClicked;
         public event Action OnQuitDrillClicked;
+        public event Action OnDebriefClicked;
+        public event Action OnTryAgainClicked;
+        public event Action OnHomeClicked;
 
         void Awake()
         {
@@ -45,6 +55,12 @@ namespace FireDrill
             if (Screen.safeArea != lastSafeArea)
             {
                 ApplySafeArea();
+            }
+
+            if (redFlashAlpha > 0f && redFlashOverlay != null)
+            {
+                redFlashAlpha = Mathf.Max(0f, redFlashAlpha - Time.unscaledDeltaTime * 1.8f);
+                redFlashOverlay.color = new Color(0.95f, 0.1f, 0.1f, redFlashAlpha);
             }
         }
 
@@ -77,6 +93,8 @@ namespace FireDrill
             BuildCalibrationPanel();
             BuildCountdownPanel();
             BuildHudPanel();
+            BuildResultPanel();
+            BuildRedFlashOverlay();
             HideAll();
         }
 
@@ -277,6 +295,39 @@ namespace FireDrill
             fpsRt.offsetMax = Vector2.zero;
         }
 
+        void BuildResultPanel()
+        {
+            resultPanel = CreatePanel("ResultPanel", new Color(0.08f, 0.10f, 0.14f, 0.96f));
+            AddVerticalGroup(resultPanel, 48, 24f);
+
+            resultHeaderText = CreateText(resultPanel.transform, "PASS", 56, TextAnchor.MiddleCenter, Color.white);
+            resultHeaderText.gameObject.AddComponent<LayoutElement>().preferredHeight = 140f;
+
+            resultStatsText = CreateText(resultPanel.transform, string.Empty, 34, TextAnchor.MiddleCenter, new Color(0.9f, 0.95f, 1f));
+            resultStatsText.gameObject.AddComponent<LayoutElement>().preferredHeight = 250f;
+
+            resultActionsText = CreateText(resultPanel.transform, string.Empty, 30, TextAnchor.UpperLeft, Color.white);
+            resultActionsText.gameObject.AddComponent<LayoutElement>().preferredHeight = 360f;
+
+            CreateButton(resultPanel.transform, UiText.DebriefButton, new Color(0.18f, 0.52f, 0.82f), 40, 136f, () => OnDebriefClicked?.Invoke());
+            CreateButton(resultPanel.transform, UiText.TryAgainButton, new Color(0.82f, 0.42f, 0.14f), 40, 136f, () => OnTryAgainClicked?.Invoke());
+            CreateButton(resultPanel.transform, UiText.HomeButton, new Color(0.28f, 0.32f, 0.38f), 40, 136f, () => OnHomeClicked?.Invoke());
+        }
+
+        void BuildRedFlashOverlay()
+        {
+            var go = new GameObject("RedFlashOverlay", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(canvas.transform, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            redFlashOverlay = go.GetComponent<Image>();
+            redFlashOverlay.color = new Color(0.95f, 0.1f, 0.1f, 0f);
+            redFlashOverlay.raycastTarget = false;
+        }
+
         void HideAll()
         {
             startPanel.SetActive(false);
@@ -285,6 +336,7 @@ namespace FireDrill
             calibrationPanel.SetActive(false);
             countdownPanel.SetActive(false);
             hudPanel.SetActive(false);
+            resultPanel.SetActive(false);
         }
 
         public void ShowStart()
@@ -357,6 +409,37 @@ namespace FireDrill
             timerText.text = cachedTimer;
             hintText.text = hint;
             fpsText.text = cachedFps;
+        }
+
+        public void TriggerRedFlash()
+        {
+            redFlashAlpha = 0.45f;
+        }
+
+        public void ShowResult(DrillResultData result)
+        {
+            HideAll();
+            resultHeaderText.text = result.passed
+                ? UiText.PassTitle + "\n" + new string('\u2605', result.stars) + new string('\u2606', 3 - result.stars)
+                : UiText.FailTitle + "\n(" + result.failReason + ")";
+            resultHeaderText.color = result.passed ? new Color(0.35f, 0.95f, 0.45f) : new Color(1f, 0.35f, 0.35f);
+
+            int mins = Mathf.FloorToInt(result.elapsedSeconds) / 60;
+            int secs = Mathf.FloorToInt(result.elapsedSeconds) % 60;
+            resultStatsText.text =
+                $"Score: {Mathf.RoundToInt(result.score)} / 100\n" +
+                $"Time: {mins:00}:{secs:00}\n" +
+                $"Hazard contacts: {result.hazardContacts}   Min air: {Mathf.RoundToInt(result.minAir * 100f)}%\n" +
+                $"FPS Avg: {result.fpsAvg:F1}   Min: {result.fpsMin:F1}";
+
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < result.actions.Count; i++)
+            {
+                var item = result.actions[i];
+                sb.Append(item.ok ? "\u2713 " : "\u2717 ").AppendLine(item.text);
+            }
+            resultActionsText.text = sb.ToString();
+            resultPanel.SetActive(true);
         }
     }
 }

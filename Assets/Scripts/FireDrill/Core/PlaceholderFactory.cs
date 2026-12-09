@@ -15,6 +15,30 @@ namespace FireDrill
 
         readonly Dictionary<string, Material> materialCache = new Dictionary<string, Material>();
         Shader urpLitShader;
+        Texture2D softParticleTexture;
+
+        public Texture2D GetSoftParticleTexture()
+        {
+            if (softParticleTexture != null) return softParticleTexture;
+
+            const int size = 64;
+            softParticleTexture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float center = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - center) / center;
+                    float dy = (y - center) / center;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01(1f - dist);
+                    alpha *= alpha;
+                    softParticleTexture.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+            softParticleTexture.Apply(false, true);
+            return softParticleTexture;
+        }
 
         Material GetMaterial(string key, Color color, bool emissive = false)
         {

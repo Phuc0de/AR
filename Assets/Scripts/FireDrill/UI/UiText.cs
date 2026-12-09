@@ -22,5 +22,29 @@ namespace FireDrill
         public const string CountdownPrefix = "Get ready: ";
         public const string DrillStartedHint = "Alarm active! Evacuate safely through Door B.";
         public const string QuitButton = "Quit";
+
+        public const string WarningNearFire = "Do not go near the fire";
+        public const string WarningBagTrap = "Do not waste time on belongings";
+        public const string HintGoToAssembly = "Go to the assembly point";
+        public const string HintHoldAssembly = "Hold position at the assembly point...";
+
+        public const string FailBurned = "Burned";
+        public const string FailTimeout = "Time is up";
+        public const string FailLowScore = "Score below 70";
+
+        public const string PassTitle = "PASS";
+        public const string FailTitle = "FAIL";
+        public const string DebriefButton = "Debrief";
+        public const string TryAgainButton = "Try again";
+        public const string HomeButton = "Home";
+
+        public const string ActionAvoidedBag = "Did not pick up the bag";
+        public const string ActionTouchedBag = "Stopped near personal belongings";
+        public const string ActionAvoidedFire = "Avoided the fire hazard at Door A";
+        public const string ActionTouchedFire = "Entered the fire hazard zone";
+        public const string ActionUsedDoorB = "Went to exit B, the clear exit";
+        public const string ActionMissedDoorB = "Did not reach exit B";
+        public const string ActionStayedUnderSmoke = "Stayed under the smoke layer";
+        public const string ActionBreathedSmoke = "Breathed smoke above the safe layer";
     }
 }
