@@ -1,0 +1,46 @@
+namespace FireDrill
+{
+    public enum Kind { Fire, SmallFire, Smoke, BlockedExit, Exit, Bag, Extinguisher, Door, Lift }
+
+    public class Spec
+    {
+        public string id, label; public Kind kind; public float x, z, r;
+        public Spec(string id, string label, Kind kind, float x, float z, float r)
+        { this.id = id; this.label = label; this.kind = kind; this.x = x; this.z = z; this.r = r; }
+    }
+
+    public class Scenario
+    {
+        public string name, brief; public float t0; public Spec[] specs;
+    }
+
+    /// <summary>Layouts of Appendix B (x to the right, z forward, metres from the start point).</summary>
+    public static class Scenarios
+    {
+        public static readonly Scenario[] All =
+        {
+            new Scenario {
+                name = "Scenario 1: Fire in the classroom", t0 = 120f,
+                brief = "The fire alarm rings. Leave the room by the safe exit. Use your body: walk, crouch under smoke, tap and hold on objects.",
+                specs = new[] {
+                    new Spec("bag","Your bag",Kind.Bag,-0.5f,0.3f,0f),
+                    new Spec("ext","Extinguisher",Kind.Extinguisher,0.8f,0.5f,0f),
+                    new Spec("bin","Small fire (bin)",Kind.SmallFire,1.8f,1.0f,0f),
+                    new Spec("F1","Fire",Kind.Fire,-2.0f,3.0f,1.0f),
+                    new Spec("S1","Smoke",Kind.Smoke,-1.2f,1.8f,0.9f),
+                    new Spec("exitA","Exit A",Kind.BlockedExit,-2.5f,3.8f,0.8f),
+                    new Spec("S2","Thin smoke",Kind.Smoke,1.2f,2.0f,0.6f),
+                    new Spec("exitB","Exit B",Kind.Exit,2.5f,3.8f,0.8f) } },
+            new Scenario {
+                name = "Scenario 2: Smoke in the corridor", t0 = 120f,
+                brief = "Smoke is in the corridor. Check the door, get low in the smoke, avoid the lift and reach the stairs.",
+                specs = new[] {
+                    new Spec("ext","Extinguisher",Kind.Extinguisher,1.9f,1.4f,0f),
+                    new Spec("door","Room door",Kind.Door,1.5f,1.0f,0.7f),
+                    new Spec("F1","Fire",Kind.Fire,0.6f,3.2f,1.0f),
+                    new Spec("S1","Corridor smoke",Kind.Smoke,2.2f,2.2f,1.0f),
+                    new Spec("lift","Lift",Kind.Lift,2.8f,2.8f,0.6f),
+                    new Spec("stairs","Stairs",Kind.Exit,2.2f,4.2f,0.8f) } }
+        };
+    }
+}

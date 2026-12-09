@@ -1,0 +1,512 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.ARSubsystems;
+
+namespace FireDrill
+{
+    public class DrillObject : MonoBehaviour
+    {
+        public Spec spec;
+        public bool armed = true, done, inside, lowOk, credited;
+        public float timer;
+        public GameObject flames, visual;
+    }
+
+    /// <summary>
+    /// Action-based fire drill in AR. Add this component to ONE empty GameObject in the AR scene.
+    /// The learner must act with the body and the touch screen: walk, crouch, tap, hold.
+    /// </summary>
+    public class DrillGame : MonoBehaviour
+    {
+        enum State { Home, Scan, SetStart, Drill, Result }
+        State state = State.Home;
+
+        Scenario sc; int scIndex;
+        Camera cam; ARRaycastManager rayMgr; ARPlaneManager planeMgr;
+        GameObject root; Vector3 origin, fwd; float floorY, standing;
+        readonly List<DrillObject> objs = new List<DrillObject>();
+        readonly List<ARRaycastHit> hits = new List<ARRaycastHit>();
+        readonly List<(bool ok, string text)> log = new List<(bool ok, string text)>();
+        float t; int nh, nw; bool hasExt, idleChecked, idleHit, bagTaken;
+        string msg = ""; float msgT; bool msgGood;
+        DrillObject holdObj; float holdT;
+        AudioSource audioSrc; Texture2D soft;
+        GUIStyle big, mid, small, btn;
+        // performance: 60 fps target, FPS meter, automatic effect reduction
+        readonly List<ParticleSystem> particles = new List<ParticleSystem>();
+        float fpsAvg = 60f, fpsMin = 999f, fpsSum, lowTimer, fpsT, hudT; int fpsN, perfLevel;
+        string fpsStr = "FPS 60", hudTime = "Time 00:00", hudScore = "Score 100";
+
+        void Awake()
+        {
+            Application.targetFrameRate = 60;
+            QualitySettings.vSyncCount = 0;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+        }
+
+        void Start()
+        {
+            cam = Camera.main != null ? Camera.main : FindFirstObjectByType<Camera>();
+            rayMgr = FindFirstObjectByType<ARRaycastManager>();
+            planeMgr = FindFirstObjectByType<ARPlaneManager>();
+            audioSrc = gameObject.AddComponent<AudioSource>();
+            audioSrc.clip = MakeBeep(); audioSrc.loop = true; audioSrc.playOnAwake = false;
+            soft = MakeSoft();
+        }
+
+        // ---------------------------------------------------------------- flow
+        void BeginScenario(int i)
+        {
+            Cleanup(); scIndex = i; sc = Scenarios.All[i];
+            t = 0; nh = nw = 0; hasExt = idleChecked = idleHit = bagTaken = false;
+            log.Clear(); msg = ""; holdObj = null; holdT = 0;
+            fpsMin = 999f; fpsSum = 0f; fpsN = 0; perfLevel = 0; lowTimer = 0f; hudT = 0f;
+            state = State.Scan;
+        }
+
+        void Cleanup()
+        {
+            if (root != null) Destroy(root);
+            objs.Clear(); particles.Clear(); audioSrc.Stop();
+        }
+
+        void Update()
+        {
+            if (msgT > 0) msgT -= Time.deltaTime;
+            float du = Time.unscaledDeltaTime;
+            if (du > 0f) fpsAvg = Mathf.Lerp(fpsAvg, 1f / du, 0.05f);
+            fpsT -= du; if (fpsT <= 0f) { fpsT = 0.5f; fpsStr = "FPS " + Mathf.RoundToInt(fpsAvg); }
+            if (state == State.Drill)
+            {
+                if (t > 2f) { fpsSum += fpsAvg; fpsN++; if (fpsAvg < fpsMin) fpsMin = fpsAvg; }
+                if (fpsAvg < 50f) { lowTimer += du; if (lowTimer > 3f && perfLevel < 2) { perfLevel++; lowTimer = 0f; ReduceFx(); } }
+                else lowTimer = 0f;
+            }
+            switch (state)
+            {
+                case State.Scan:
+                    if (planeMgr == null || planeMgr.trackables.count > 0) state = State.SetStart;
+                    break;
+                case State.SetStart:
+                    Vector2 p;
+                    if (TouchInput.Begin(out p) && !InQuit(p)) TryPlace(p);
+                    break;
+                case State.Drill:
+                    UpdateDrill(Time.deltaTime);
+                    break;
+            }
+        }
+
+        void TryPlace(Vector2 p)
+        {
+            Vector3 o = Vector3.zero; bool ok = false;
+            if (rayMgr != null)
+            {
+                hits.Clear();
+                if (rayMgr.Raycast(p, hits, TrackableType.PlaneWithinPolygon)) { o = hits[0].pose.position; ok = true; }
+            }
+            else
+            {   // Editor fallback: a virtual floor 1.5 m below the camera
+                Ray r = cam.ScreenPointToRay(p);
+                var plane = new Plane(Vector3.up, new Vector3(0, cam.transform.position.y - 1.5f, 0));
+                float e;
+                if (plane.Raycast(r, out e)) { o = r.GetPoint(e); ok = true; }
+            }
+            if (!ok) { Say("No floor found there. Tap on the detected floor.", false); return; }
+
+            Vector3 f = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
+            if (f.sqrMagnitude < 0.05f) f = Vector3.ProjectOnPlane(cam.transform.up, Vector3.up);
+            fwd = f.normalized; origin = o; floorY = o.y;
+            standing = Mathf.Max(1.0f, cam.transform.position.y - floorY);
+            BuildScenario();
+            t = 0; state = State.Drill; audioSrc.Play();
+            Say("ALARM! Leave the room now.", false);
+        }
+
+        void ReduceFx()
+        {
+            foreach (var ps in particles)
+            {
+                if (ps == null) continue;
+                var e = ps.emission; e.rateOverTime = e.rateOverTime.constant * 0.5f;
+            }
+            Say("Performance mode: effects reduced.", false);
+        }
+
+        // ---------------------------------------------------------------- drill
+        void UpdateDrill(float dt)
+        {
+            t += dt;
+            Vector3 c = cam.transform.position;
+            bool low = (c.y - floorY) < standing * 0.68f;   // crouching
+
+            if (!idleChecked && t > 10f)
+            {
+                idleChecked = true;
+                if (DrillMath.HorizontalDistance(c, origin) < 1.0f) { idleHit = true; Wrong("You waited instead of leaving"); }
+            }
+
+            hudT -= dt;
+            if (hudT <= 0f)
+            {
+                hudT = 0.2f;
+                hudTime = "Time " + Mathf.FloorToInt(t / 60).ToString("00") + ":" + Mathf.FloorToInt(t % 60).ToString("00");
+                hudScore = "Score " + Mathf.RoundToInt(DrillMath.Score(nh, nw, t, sc.t0));
+            }
+            for (int i = 0; i < objs.Count; i++)
+            {
+                var o = objs[i];
+                if (o == null || o.done || o.spec.r <= 0f) continue;
+                float d = DrillMath.HorizontalDistance(c, o.transform.position);
+                bool inZ = d <= o.spec.r;
+                if (o.spec.kind == Kind.Smoke) { SmokeZone(o, inZ, low, dt); continue; }
+                if (o.armed && inZ) { o.armed = false; Enter(o); if (state != State.Drill) return; }
+                else if (!o.armed && d > o.spec.r + DrillMath.Margin) o.armed = true;
+            }
+            HandleInput();
+        }
+
+        void SmokeZone(DrillObject o, bool inZ, bool low, float dt)
+        {
+            if (inZ && !o.inside) { o.inside = true; o.timer = 1.2f; Say("Smoke at head height. Crouch low and keep moving.", false); }
+            if (inZ)
+            {
+                if (low) o.lowOk = true;
+                else { o.timer -= dt; if (o.timer <= 0f) { o.timer = 3f; Wrong("You stood upright in smoke (" + o.spec.label + ")"); } }
+            }
+            if (!inZ && o.inside)
+            {
+                o.inside = false;
+                if (o.lowOk && !o.credited) { o.credited = true; Log(true, "Stayed low in " + o.spec.label); Say("Good: you stayed low in the smoke.", true); }
+            }
+        }
+
+        void Enter(DrillObject o)
+        {
+            switch (o.spec.kind)
+            {
+                case Kind.Fire: Contact("You walked into the fire"); break;
+                case Kind.BlockedExit: Contact("Exit A is blocked by fire"); break;
+                case Kind.Lift: Wrong("Never use a lift in a fire"); break;
+                case Kind.Door: Wrong("You went through the door without checking it"); break;
+                case Kind.Exit: Finish(); break;
+            }
+        }
+
+        void Contact(string s) { nh++; Log(false, s); Say(s + " (-10)", false); Handheld.Vibrate(); }
+        void Wrong(string s) { nw++; Log(false, s); Say(s + " (-10)", false); Handheld.Vibrate(); }
+        void Log(bool ok, string s) { log.Add((ok, s)); }
+        void Say(string s, bool good) { msg = s; msgGood = good; msgT = 3.5f; }
+
+        void Finish()
+        {
+            if (state != State.Drill) return;
+            if (!idleHit) Log(true, "Left the room at once");
+            foreach (var o in objs) if (o != null && o.spec.kind == Kind.Bag && !bagTaken) { Log(true, "Left your belongings behind"); break; }
+            audioSrc.Stop(); holdObj = null; state = State.Result;
+        }
+
+        // ---------------------------------------------------------------- touch actions
+        void HandleInput()
+        {
+            Vector2 p;
+            if (TouchInput.Begin(out p))
+            {
+                if (InQuit(p)) return;
+                holdObj = Pick(p); holdT = 0f;
+                if (holdObj != null) Tap(holdObj);
+            }
+            else if (TouchInput.Held(out p))
+            {
+                if (holdObj != null)
+                {
+                    if (Pick(p) == holdObj) { holdT += Time.deltaTime; Hold(holdObj); } else holdT = 0f;
+                }
+            }
+            if (TouchInput.Ended()) { holdObj = null; holdT = 0f; }
+        }
+
+        DrillObject Pick(Vector2 p)
+        {
+            RaycastHit h;
+            if (Physics.Raycast(cam.ScreenPointToRay(p), out h, 6f)) return h.collider.GetComponentInParent<DrillObject>();
+            return null;
+        }
+
+        bool Near(DrillObject o)
+        {
+            if (DrillMath.HorizontalDistance(cam.transform.position, o.transform.position) <= 2.0f) return true;
+            Say("Move closer to " + o.spec.label + " (within 2 m).", false); holdObj = null; return false;
+        }
+
+        void Tap(DrillObject o)
+        {
+            if (o.done || !Near(o)) return;
+            switch (o.spec.kind)
+            {
+                case Kind.Bag:
+                    bagTaken = true; o.done = true; o.visual.SetActive(false);
+                    Wrong("You stopped to pick up your bag"); break;
+                case Kind.Extinguisher:
+                    hasExt = true; o.done = true; o.visual.SetActive(false);
+                    Say("Extinguisher in hand. Hold your finger on a SMALL fire.", true); break;
+            }
+        }
+
+        void Hold(DrillObject o)
+        {
+            if (o.done) return;
+            switch (o.spec.kind)
+            {
+                case Kind.Door:
+                    if (holdT >= 1.5f)
+                    {
+                        o.done = true; o.visual.SetActive(false);
+                        Log(true, "Checked the door with the back of your hand, then opened it slowly");
+                        Say("The door is cool. Opening it slowly.", true);
+                    }
+                    break;
+                case Kind.SmallFire:
+                    if (!hasExt) { if (msgT <= 0f) Say("You need the extinguisher first.", false); holdT = 0f; }
+                    else if (holdT >= 3f)
+                    {
+                        o.done = true; Destroy(o.flames);
+                        Log(true, "Put out the small fire with the extinguisher");
+                        Say("Fire out. Now leave the room.", true);
+                    }
+                    break;
+                case Kind.Fire:
+                    if (holdT > 0.4f && msgT <= 0f) Say("Too big to fight. Leave by another way.", false);
+                    break;
+            }
+        }
+
+        float HoldNeeded(DrillObject o)
+        {
+            if (o.spec.kind == Kind.Door) return 1.5f;
+            if (o.spec.kind == Kind.SmallFire && hasExt) return 3f;
+            return 0f;
+        }
+
+        // ---------------------------------------------------------------- build the AR scene
+        void BuildScenario()
+        {
+            root = new GameObject("DrillRoot");
+            foreach (var s in sc.specs)
+            {
+                var g = new GameObject(s.id);
+                g.transform.SetParent(root.transform, false);
+                g.transform.position = DrillMath.LayoutToWorld(origin, fwd, s.x, s.z);
+                g.transform.rotation = Quaternion.LookRotation(-fwd);   // objects face the learner
+                var d = g.AddComponent<DrillObject>(); d.spec = s;
+                var vis = new GameObject("visual"); vis.transform.SetParent(g.transform, false); d.visual = vis;
+                Color zone = Color.clear;
+                switch (s.kind)
+                {
+                    case Kind.Fire:
+                        Prim(PrimitiveType.Cylinder, vis, new Vector3(0, .03f, 0), new Vector3(1f, .03f, 1f), Lit(new Color(.15f, .04f, .03f)), true);
+                        d.flames = Flames(vis, .7f, 1.0f); zone = new Color(.85f, .1f, .1f, .28f); break;
+                    case Kind.SmallFire:
+                        Prim(PrimitiveType.Cylinder, vis, new Vector3(0, .15f, 0), new Vector3(.3f, .15f, .3f), Lit(new Color(.35f, .35f, .38f)), false);
+                        d.flames = Flames(vis, .25f, .35f); AddHit(vis, .45f, .3f); break;
+                    case Kind.Smoke:
+                        Prim(PrimitiveType.Cylinder, vis, new Vector3(0, 1.45f, 0), new Vector3(s.r * 2f, .55f, s.r * 2f), Unlit(new Color(.45f, .45f, .47f, .55f), null), false);
+                        zone = new Color(1f, .6f, 0f, .25f); break;
+                    case Kind.BlockedExit:
+                        Prim(PrimitiveType.Cube, vis, new Vector3(0, 1f, 0), new Vector3(1.2f, 2f, .1f), Lit(new Color(.6f, .1f, .1f)), false);
+                        Flames(vis, .5f, .8f); zone = new Color(.85f, .1f, .1f, .28f); break;
+                    case Kind.Exit:
+                        Prim(PrimitiveType.Cube, vis, new Vector3(0, 1.1f, 0), new Vector3(1.2f, 2.2f, .1f), Lit(new Color(.1f, .6f, .25f)), false);
+                        zone = new Color(.1f, .7f, .3f, .28f); break;
+                    case Kind.Bag:
+                        Prim(PrimitiveType.Cube, vis, new Vector3(0, .15f, 0), new Vector3(.35f, .3f, .15f), Lit(new Color(.15f, .35f, .85f)), true); break;
+                    case Kind.Extinguisher:
+                        Prim(PrimitiveType.Cylinder, vis, new Vector3(0, .3f, 0), new Vector3(.15f, .3f, .15f), Lit(new Color(.8f, .1f, .1f)), true);
+                        AddHit(vis, .4f, .3f); break;
+                    case Kind.Door:
+                        Prim(PrimitiveType.Cube, vis, new Vector3(0, 1f, 0), new Vector3(.9f, 2f, .08f), Lit(new Color(.45f, .28f, .12f)), true);
+                        zone = new Color(1f, .6f, 0f, .25f); break;
+                    case Kind.Lift:
+                        Prim(PrimitiveType.Cube, vis, new Vector3(0, 1.05f, 0), new Vector3(1f, 2.1f, .1f), Lit(new Color(.5f, .55f, .62f)), false);
+                        zone = new Color(1f, .6f, 0f, .25f); break;
+                }
+                if (s.r > 0f && zone.a > 0f)
+                    Prim(PrimitiveType.Cylinder, g, new Vector3(0, .01f, 0), new Vector3(s.r * 2f, .005f, s.r * 2f), Unlit(zone, null), false);
+                objs.Add(d);
+            }
+        }
+
+        GameObject Prim(PrimitiveType type, GameObject parent, Vector3 pos, Vector3 scale, Material m, bool collider)
+        {
+            var g = GameObject.CreatePrimitive(type);
+            g.transform.SetParent(parent.transform, false);
+            g.transform.localPosition = pos; g.transform.localScale = scale;
+            var rd = g.GetComponent<Renderer>(); rd.material = m;
+            rd.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; rd.receiveShadows = false;
+            if (!collider) Destroy(g.GetComponent<Collider>());
+            return g;
+        }
+
+        void AddHit(GameObject parent, float radius, float y)
+        {
+            var h = new GameObject("hit"); h.transform.SetParent(parent.transform, false);
+            h.transform.localPosition = new Vector3(0, y, 0);
+            h.AddComponent<SphereCollider>().radius = radius;
+        }
+
+        GameObject Flames(GameObject parent, float radius, float height)
+        {
+            var g = new GameObject("flames"); g.transform.SetParent(parent.transform, false);
+            g.transform.localRotation = Quaternion.Euler(-90, 0, 0);
+            var ps = g.AddComponent<ParticleSystem>();
+            particles.Add(ps);
+            var m = ps.main; m.maxParticles = 60; m.startLifetime = 0.9f; m.startSpeed = height * 0.9f; m.startSize = radius * 0.7f;
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, .6f, .1f, .9f), new Color(1f, .15f, .05f, .8f));
+            m.simulationSpace = ParticleSystemSimulationSpace.Local;
+            var e = ps.emission; e.rateOverTime = 40f;
+            var s = ps.shape; s.shapeType = ParticleSystemShapeType.Cone; s.angle = 8f; s.radius = radius * 0.5f;
+            var col = ps.colorOverLifetime; col.enabled = true;
+            var gr = new Gradient();
+            gr.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                       new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0, 1) });
+            col.color = gr;
+            var pr = g.GetComponent<ParticleSystemRenderer>(); pr.material = Unlit(Color.white, soft);
+            pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; pr.receiveShadows = false;
+            return g;
+        }
+
+        // Shaders: if you see magenta in a build, add the shader to Project Settings > Graphics > Always Included Shaders.
+        static Material Lit(Color c)
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Lit");
+            if (sh == null) sh = Shader.Find("Standard");
+            if (sh == null) sh = Shader.Find("Sprites/Default");
+            var m = new Material(sh);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+            return m;
+        }
+
+        static Material Unlit(Color c, Texture tex)
+        {
+            var m = new Material(Shader.Find("Sprites/Default")); m.color = c;
+            if (tex != null) m.mainTexture = tex;
+            return m;
+        }
+
+        static Texture2D MakeSoft()
+        {
+            const int n = 32; var t = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(n / 2f, n / 2f)) / (n / 2f);
+                t.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(1f - d)));
+            }
+            t.Apply(); return t;
+        }
+
+        static AudioClip MakeBeep()
+        {
+            const int sr = 22050; var d = new float[sr];
+            for (int i = 0; i < sr; i++) { float tt = (float)i / sr; d[i] = (tt % 0.5f) < 0.25f ? Mathf.Sin(2f * Mathf.PI * 880f * tt) * 0.35f : 0f; }
+            var c = AudioClip.Create("alarm", sr, 1, sr, false); c.SetData(d, 0); return c;
+        }
+
+        // ---------------------------------------------------------------- UI (IMGUI: no prefabs or fonts needed)
+        float S => Screen.height / 900f;
+        Rect QuitRect(float vw) => new Rect(vw - 108, 12, 96, 44);
+
+        bool InQuit(Vector2 p)
+        {
+            float s = S, vw = Screen.width / s;
+            return QuitRect(vw).Contains(new Vector2(p.x / s, (Screen.height - p.y) / s));
+        }
+
+        void Styles()
+        {
+            if (big != null) return;
+            big = new GUIStyle(GUI.skin.label) { fontSize = 28, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            mid = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            small = new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true };
+            btn = new GUIStyle(GUI.skin.button) { fontSize = 18 };
+        }
+
+        void Txt(Rect r, string s, GUIStyle st, Color c)
+        {
+            st.normal.textColor = Color.black; GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st);
+            st.normal.textColor = c; GUI.Label(r, s, st);
+        }
+
+        void Dim(float vw, float vh, float a)
+        {
+            GUI.color = new Color(.07f, .1f, .14f, a); GUI.DrawTexture(new Rect(0, 0, vw, vh), Texture2D.whiteTexture); GUI.color = Color.white;
+        }
+
+        void OnGUI()
+        {
+            Styles();
+            float s = S, vw = Screen.width / s, vh = 900f;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
+            float cw = Mathf.Min(vw - 40, 420), cx = (vw - cw) / 2f;
+
+            if (state == State.Home)
+            {
+                Dim(vw, vh, .9f);
+                Txt(new Rect(cx, 120, cw, 90), "Fire and Emergency Safety Drill", big, Color.white);
+                Txt(new Rect(cx, 215, cw, 80), "Act, do not guess: walk, crouch, tap and hold in your real room.", mid, new Color(.8f, .86f, .92f));
+                for (int i = 0; i < Scenarios.All.Length; i++)
+                    if (GUI.Button(new Rect(cx, 330 + i * 76, cw, 64), Scenarios.All[i].name, btn)) BeginScenario(i);
+            }
+            else if (state == State.Scan)
+            {
+                Txt(new Rect(cx, 90, cw, 130), "Scan the floor\nMove the phone slowly until floor dots appear.", mid, Color.white);
+                if (GUI.Button(QuitRect(vw), "Home", btn)) { Cleanup(); state = State.Home; }
+            }
+            else if (state == State.SetStart)
+            {
+                Txt(new Rect(cx, 70, cw, 190), sc.name + "\n\nStand at the START point of the room, face the FRONT, then tap the floor.\n\n" + sc.brief, mid, Color.white);
+                if (msgT > 0) Txt(new Rect(cx, vh - 150, cw, 60), msg, mid, Color.yellow);
+                if (GUI.Button(QuitRect(vw), "Home", btn)) { Cleanup(); state = State.Home; }
+            }
+            else if (state == State.Drill)
+            {
+                Txt(new Rect(16, 12, 190, 40), hudTime, big, Color.white);
+                Txt(new Rect(16, 48, 190, 40), hudScore, big, Color.white);
+                Txt(new Rect(16, vh - 30, 120, 24), fpsStr, small, new Color(1f, 1f, 1f, .7f));
+                if (hasExt) Txt(new Rect(16, 90, 220, 30), "Extinguisher in hand", small, new Color(1f, .5f, .5f));
+                if (GUI.Button(QuitRect(vw), "Quit", btn)) { Cleanup(); state = State.Home; return; }
+                foreach (var o in objs)
+                {
+                    if (o == null || o.done) continue;
+                    Vector3 sp = cam.WorldToScreenPoint(o.transform.position + Vector3.up * 1.2f);
+                    if (sp.z <= 0) continue;
+                    Txt(new Rect(sp.x / s - 80, (Screen.height - sp.y) / s - 14, 160, 28), o.spec.label, mid, Color.white);
+                }
+                if (holdObj != null && holdT > 0f && HoldNeeded(holdObj) > 0f)
+                {
+                    float f = Mathf.Clamp01(holdT / HoldNeeded(holdObj));
+                    GUI.color = new Color(0, 0, 0, .6f); GUI.DrawTexture(new Rect(cx, vh - 90, cw, 22), Texture2D.whiteTexture);
+                    GUI.color = new Color(.3f, .85f, .5f); GUI.DrawTexture(new Rect(cx + 2, vh - 88, (cw - 4) * f, 18), Texture2D.whiteTexture); GUI.color = Color.white;
+                }
+                if (msgT > 0) Txt(new Rect(cx, vh - 170, cw, 70), msg, mid, msgGood ? new Color(.5f, 1f, .6f) : new Color(1f, .6f, .5f));
+            }
+            else if (state == State.Result)
+            {
+                Dim(vw, vh, .92f);
+                float sc2 = DrillMath.Score(nh, nw, t, sc.t0);
+                Txt(new Rect(cx, 40, cw, 60), "Score " + Mathf.RoundToInt(sc2), big, Color.white);
+                Txt(new Rect(cx, 100, cw, 50), "Time " + Mathf.RoundToInt(t) + " s (target " + sc.t0 + " s)  |  hazard contacts " + nh + "  |  wrong actions " + nw, mid, new Color(.8f, .86f, .92f));
+                if (fpsN > 0) Txt(new Rect(cx, 140, cw, 26), "FPS avg " + Mathf.RoundToInt(fpsSum / fpsN) + ", min " + Mathf.RoundToInt(fpsMin), small, new Color(.8f, .86f, .92f));
+                float y = 170;
+                foreach (var l in log)
+                {
+                    Txt(new Rect(cx, y, cw, 46), (l.ok ? "OK  " : "X  ") + l.text, small, l.ok ? new Color(.5f, 1f, .6f) : new Color(1f, .6f, .5f));
+                    y += 46; if (y > vh - 180) break;
+                }
+                if (GUI.Button(new Rect(cx, vh - 150, cw, 56), "Try again", btn)) BeginScenario(scIndex);
+                if (GUI.Button(new Rect(cx, vh - 86, cw, 56), "Home", btn)) { Cleanup(); state = State.Home; }
+            }
+        }
+    }
+}

@@ -1,0 +1,19 @@
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEngine;
+
+namespace FireDrill
+{
+    public static class FireDrillMenu
+    {
+        [MenuItem("Fire Drill/Add DrillGame to the open scene")]
+        static void Add()
+        {
+            var g = new GameObject("FireDrill");
+            g.AddComponent<DrillGame>();
+            Selection.activeGameObject = g;
+            Undo.RegisterCreatedObjectUndo(g, "Add FireDrill");
+        }
+    }
+}
+#endif

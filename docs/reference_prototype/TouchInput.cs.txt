@@ -1,0 +1,54 @@
+using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace FireDrill
+{
+    /// <summary>Touch (and mouse in the Editor) for both the new Input System and the old Input Manager.</summary>
+    public static class TouchInput
+    {
+        public static bool Begin(out Vector2 p)
+        {
+            p = default;
+#if ENABLE_INPUT_SYSTEM
+            var t = Touchscreen.current;
+            if (t != null && t.primaryTouch.press.wasPressedThisFrame) { p = t.primaryTouch.position.ReadValue(); return true; }
+            var m = Mouse.current;
+            if (m != null && m.leftButton.wasPressedThisFrame) { p = m.position.ReadValue(); return true; }
+#else
+            if (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began) { p = Input.GetTouch(0).position; return true; }
+            if (Input.GetMouseButtonDown(0)) { p = Input.mousePosition; return true; }
+#endif
+            return false;
+        }
+
+        public static bool Held(out Vector2 p)
+        {
+            p = default;
+#if ENABLE_INPUT_SYSTEM
+            var t = Touchscreen.current;
+            if (t != null && t.primaryTouch.press.isPressed) { p = t.primaryTouch.position.ReadValue(); return true; }
+            var m = Mouse.current;
+            if (m != null && m.leftButton.isPressed) { p = m.position.ReadValue(); return true; }
+#else
+            if (Input.touchCount > 0) { p = Input.GetTouch(0).position; return true; }
+            if (Input.GetMouseButton(0)) { p = Input.mousePosition; return true; }
+#endif
+            return false;
+        }
+
+        public static bool Ended()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var t = Touchscreen.current;
+            if (t != null && t.primaryTouch.press.wasReleasedThisFrame) return true;
+            var m = Mouse.current;
+            return m != null && m.leftButton.wasReleasedThisFrame;
+#else
+            if (Input.touchCount > 0) { var ph = Input.GetTouch(0).phase; return ph == TouchPhase.Ended || ph == TouchPhase.Canceled; }
+            return Input.GetMouseButtonUp(0);
+#endif
+        }
+    }
+}
