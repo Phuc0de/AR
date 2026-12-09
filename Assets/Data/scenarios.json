@@ -1,0 +1,205 @@
+{
+  "tuning": {
+    "smokeStartFactor": 1.05,
+    "smokeEndFactor": 0.70,
+    "smokeDescentSeconds": 40.0,
+    "airDepletionSeconds": 12.0,
+    "airRefillRatio": 0.17,
+    "fireRadiusStart": 1.0,
+    "fireRadiusEnd": 1.8,
+    "fireSpreadSeconds": 60.0,
+    "fireCoreRadius": 0.5,
+    "countdownSeconds": 3.0,
+    "assemblyHoldSeconds": 3.0,
+    "timeoutSeconds": 180.0,
+    "passScore": 70.0,
+    "star3Score": 90.0,
+    "star2Score": 80.0,
+    "star1Score": 70.0,
+    "hazardRearmMargin": 0.15,
+    "scoreBase": 100.0,
+    "scoreHazardPenalty": 10.0,
+    "scoreWrongActionPenalty": 10.0,
+    "scoreTimePenaltyPerSecond": 0.5,
+    "scoreTimeGraceSeconds": 90.0,
+    "minRoomLength": 3.0,
+    "maxRoomLength": 8.0,
+    "minStandingHeight": 1.0,
+    "maxStandingHeight": 2.0,
+    "scaleReferenceLength": 5.0,
+    "minRadiusScale": 0.7,
+    "maxRadiusScale": 1.4,
+    "pathSampleInterval": 0.25
+  },
+  "scenarios": [
+    {
+      "id": "classroom_fire",
+      "title": "Scenario 1: Fire in the classroom",
+      "description": "Fire has broken out near Door A. Stay low under the smoke, leave belongings behind, and evacuate through Door B to the assembly point.",
+      "enabled": true,
+      "items": [
+        {
+          "id": "bag",
+          "label": "Backpack",
+          "kind": "Bag",
+          "u": 0.06,
+          "v": 0.06,
+          "extraForwardMeters": 0.0,
+          "radius": 0.35
+        },
+        {
+          "id": "fire_door_a",
+          "label": "Door A Fire",
+          "kind": "Fire",
+          "u": -0.40,
+          "v": 0.40,
+          "extraForwardMeters": 0.0,
+          "radius": 1.0
+        },
+        {
+          "id": "smoke_source",
+          "label": "Smoke Source",
+          "kind": "SmokeSource",
+          "u": -0.40,
+          "v": 0.40,
+          "extraForwardMeters": 0.0,
+          "radius": 1.0
+        },
+        {
+          "id": "desk_1",
+          "label": "Desk 1",
+          "kind": "Desk",
+          "u": -0.15,
+          "v": 0.45,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "desk_2",
+          "label": "Desk 2",
+          "kind": "Desk",
+          "u": 0.20,
+          "v": 0.35,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "desk_3",
+          "label": "Desk 3",
+          "kind": "Desk",
+          "u": 0.15,
+          "v": 0.65,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "door_b",
+          "label": "Door B",
+          "kind": "Exit",
+          "u": 0.0,
+          "v": 1.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.8
+        },
+        {
+          "id": "assembly_point",
+          "label": "Assembly Point",
+          "kind": "AssemblyPoint",
+          "u": 0.0,
+          "v": 1.0,
+          "extraForwardMeters": 1.5,
+          "radius": 0.8
+        }
+      ]
+    },
+    {
+      "id": "corridor_smoke",
+      "title": "Scenario 2: Smoke in the corridor",
+      "description": "Coming soon",
+      "enabled": false,
+      "items": []
+    }
+  ],
+  "debriefQuestions": [
+    {
+      "question": "Why should you stay low when moving through a smoke-filled room?",
+      "options": [
+        "Cooler, cleaner air stays closer to the floor while hot toxic smoke rises",
+        "It makes you walk faster than standing upright",
+        "Fire alarms cannot detect movement near the floor",
+        "Smoke only forms at eye level for 10 seconds"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "question": "What should you do with your backpack or personal belongings during a fire evacuation?",
+      "options": [
+        "Leave them behind and evacuate immediately",
+        "Pack your laptop and books before leaving",
+        "Return to your desk if you forgot your phone",
+        "Hide them under a desk near the fire"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "question": "If Door A is blocked by fire and heavy smoke, what is the safest choice?",
+      "options": [
+        "Use the clear alternate exit (Door B)",
+        "Run quickly straight through the flames at Door A",
+        "Wait inside the classroom until the fire goes out",
+        "Open all windows and sit by Door A"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "question": "Once you exit through Door B, where should you go?",
+      "options": [
+        "Proceed directly to the designated assembly point",
+        "Stop right outside the doorway to watch the fire",
+        "Go back inside to check on other classrooms",
+        "Take the elevator to the ground floor"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "question": "What is the greatest immediate danger in most indoor building fires?",
+      "options": [
+        "Toxic smoke and oxygen depletion",
+        "Bright emergency exit signs",
+        "Loud fire alarm bells",
+        "Cold air near the floor"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "question": "How long should you remain at the assembly point after evacuating?",
+      "options": [
+        "Until emergency responders or staff account for everyone and declare it safe",
+        "For 3 seconds, then return to the building",
+        "Only until the alarm stops ringing",
+        "Leave immediately before attendance is checked"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "question": "When using stairs or hallways during an evacuation, what should you avoid?",
+      "options": [
+        "Using elevators or stopping to collect belongings",
+        "Following illuminated EXIT signs",
+        "Keeping low under rising smoke",
+        "Moving calmly toward the nearest safe exit"
+      ],
+      "correctIndex": 0
+    },
+    {
+      "question": "Why is crouching under the smoke layer effective even as smoke descends?",
+      "options": [
+        "It delays smoke inhalation and preserves breathable air while you reach the exit",
+        "It extinguishes the fire automatically",
+        "It blocks heat radiation completely",
+        "It disables the smoke detector"
+      ],
+      "correctIndex": 0
+    }
+  ]
+}

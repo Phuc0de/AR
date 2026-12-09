@@ -1,2 +1,5 @@
 ﻿<Solution>
+  <Project Path="FireDrill.csproj" />
+  <Project Path="FireDrill.Editor.csproj" />
+  <Project Path="FireDrill.Tests.csproj" />
 </Solution>
