@@ -16,7 +16,9 @@ namespace FireDrill
             CalibrateEnd,
             Countdown,
             Drill,
-            Result
+            Result,
+            Debrief,
+            QuizResult
         }
 
         [Header("Configuration")]
@@ -29,6 +31,7 @@ namespace FireDrill
         public DrillUI drillUi;
         public FpsMeter fpsMeter;
         public PlaceholderFactory placeholderFactory;
+        public AlarmAudio alarmAudio;
 
         ScenarioDatabase database;
         ScenarioDefinition activeScenario;
@@ -38,8 +41,17 @@ namespace FireDrill
         DrillState state = DrillState.Start;
         GameObject spawnedRoot;
         FireHazard fireHazard;
+        SmokeLayer smokeLayer;
+        AirModel airModel;
         BagTrap bagTrap;
         ExitZone exitZone;
+
+        DrillResultData lastResult;
+        bool csvWrittenForRun;
+        int quizIndex;
+        int quizCorrect;
+        readonly List<DebriefQuestionData> shuffledQuestions = new List<DebriefQuestionData>();
+        int currentCorrectShuffledIndex;
 
         float countdownTimer;
         int lastCountdownWhole = -1;
@@ -77,13 +89,22 @@ namespace FireDrill
                 if (drillUi == null) drillUi = gameObject.AddComponent<DrillUI>();
             }
 
+            if (alarmAudio == null)
+            {
+                alarmAudio = GetComponent<AlarmAudio>();
+                if (alarmAudio == null) alarmAudio = gameObject.AddComponent<AlarmAudio>();
+            }
+
+            fpsMeter.OnPerformanceDrop += HandlePerformanceDrop;
+
             drillUi.OnStartClicked += HandleStartClicked;
             drillUi.OnScenarioSelected += HandleScenarioSelected;
             drillUi.OnBackClicked += HandleBackToStart;
             drillUi.OnQuitDrillClicked += HandleQuitDrill;
             drillUi.OnTryAgainClicked += HandleTryAgain;
-            drillUi.OnHomeClicked += HandleBackToStart;
-            drillUi.OnDebriefClicked += HandleDebriefPlaceholder;
+            drillUi.OnHomeClicked += HandleHomeFromResult;
+            drillUi.OnDebriefClicked += HandleStartDebrief;
+            drillUi.OnDebriefOptionClicked += HandleDebriefOptionSelected;
         }
 
         void Start()
@@ -135,12 +156,20 @@ namespace FireDrill
 
         void HandleQuitDrill()
         {
+            if (alarmAudio != null) alarmAudio.StopDrillAudio();
             CleanupSpawned();
+            EnterStart();
+        }
+
+        void HandleHomeFromResult()
+        {
+            EnsureCsvLogged(0, 0);
             EnterStart();
         }
 
         void HandleTryAgain()
         {
+            EnsureCsvLogged(0, 0);
             if (activeScenario == null)
             {
                 EnterStart();
@@ -161,9 +190,87 @@ namespace FireDrill
             }
         }
 
-        void HandleDebriefPlaceholder()
+        void HandlePerformanceDrop(int level)
         {
-            // Debrief quiz screen is wired in M3.
+            if (fireHazard != null) fireHazard.ReduceEmission(0.5f);
+            if (smokeLayer != null) smokeLayer.ReduceEmission(0.5f);
+            currentHint = UiText.PerformanceModeNotice;
+        }
+
+        void HandleStartDebrief()
+        {
+            if (database.debriefQuestions == null || database.debriefQuestions.Length == 0)
+            {
+                EnsureCsvLogged(0, 0);
+                drillUi.ShowQuizResult(0, 0);
+                state = DrillState.QuizResult;
+                return;
+            }
+
+            shuffledQuestions.Clear();
+            shuffledQuestions.AddRange(database.debriefQuestions);
+            quizIndex = 0;
+            quizCorrect = 0;
+            state = DrillState.Debrief;
+            ShowCurrentDebriefQuestion();
+        }
+
+        void ShowCurrentDebriefQuestion()
+        {
+            DebriefQuestionData q = shuffledQuestions[quizIndex];
+            int count = q.options != null ? q.options.Length : 0;
+            var indices = new int[count];
+            for (int i = 0; i < count; i++) indices[i] = i;
+
+            for (int i = count - 1; i > 0; i--)
+            {
+                int j = Random.Range(0, i + 1);
+                int tmp = indices[i];
+                indices[i] = indices[j];
+                indices[j] = tmp;
+            }
+
+            var shuffledOpts = new string[count];
+            currentCorrectShuffledIndex = 0;
+            for (int i = 0; i < count; i++)
+            {
+                shuffledOpts[i] = q.options[indices[i]];
+                if (indices[i] == q.correctIndex)
+                {
+                    currentCorrectShuffledIndex = i;
+                }
+            }
+
+            drillUi.ShowDebriefQuestion(quizIndex, shuffledQuestions.Count, q.question, shuffledOpts);
+        }
+
+        void HandleDebriefOptionSelected(int optionIndex)
+        {
+            if (state != DrillState.Debrief) return;
+
+            if (optionIndex == currentCorrectShuffledIndex)
+            {
+                quizCorrect++;
+            }
+
+            quizIndex++;
+            if (quizIndex < shuffledQuestions.Count)
+            {
+                ShowCurrentDebriefQuestion();
+            }
+            else
+            {
+                EnsureCsvLogged(quizCorrect, shuffledQuestions.Count);
+                state = DrillState.QuizResult;
+                drillUi.ShowQuizResult(quizCorrect, shuffledQuestions.Count);
+            }
+        }
+
+        void EnsureCsvLogged(int qCorrect, int qTotal)
+        {
+            if (csvWrittenForRun || lastResult == null || activeScenario == null) return;
+            csvWrittenForRun = true;
+            DrillLogger.Append(activeScenario.id, lastResult, qCorrect, qTotal);
         }
 
         void EnterStart()
@@ -316,6 +423,19 @@ namespace FireDrill
                     database.tuning.assemblyHoldSeconds,
                     ring);
             }
+
+            Vector3 roomCenter = (calibration.StartPoint + calibration.EndPoint) * 0.5f;
+            smokeLayer = new SmokeLayer(
+                spawnedRoot.transform,
+                roomCenter,
+                calibration.Forward,
+                calibration.RoomLength,
+                calibration.StartPoint.y,
+                calibration.StandingHeight,
+                database.tuning,
+                placeholderFactory.GetSoftParticleTexture());
+
+            airModel = new AirModel(database.tuning.airDepletionSeconds, database.tuning.airRefillRatio);
         }
 
         void BeginCountdown()
@@ -351,12 +471,16 @@ namespace FireDrill
             lastTimerWhole = -1;
             hazardContacts = 0;
             touchedFire = false;
+            lastResult = null;
+            csvWrittenForRun = false;
             learnerPath.Clear();
+            if (airModel != null) airModel.Reset();
             Haptics.Reset();
             currentHint = UiText.DrillStartedHint;
             fpsMeter.ResetDrillStats();
+            if (alarmAudio != null) alarmAudio.StartDrillAudio();
             UpdateTimerCache();
-            drillUi.ShowDrillHud(cachedTimerText, currentHint, fpsMeter.CachedLabel);
+            drillUi.ShowDrillHud(cachedTimerText, currentHint, fpsMeter.CachedLabel, 1.0f);
         }
 
         void UpdateDrill(float dt)
@@ -369,6 +493,32 @@ namespace FireDrill
             {
                 pathSampleTimer = 0f;
                 learnerPath.Add(new Vector2(camPos.x, camPos.z));
+            }
+
+            bool breathingSmoke = false;
+            if (smokeLayer != null && airModel != null)
+            {
+                smokeLayer.Update(drillElapsed);
+                breathingSmoke = smokeLayer.IsBreathingSmoke(camPos.y);
+                airModel.Update(breathingSmoke, dt);
+
+                if (breathingSmoke)
+                {
+                    currentHint = UiText.HintStayLow;
+                }
+
+                if (airModel.IsDepleted)
+                {
+                    Haptics.Trigger(Time.unscaledTime);
+                    FinishDrill(false, UiText.FailSmoke);
+                    return;
+                }
+            }
+
+            float distToFire = fireHazard != null ? DrillMath.HorizontalDistance(camPos, fireHazard.Center) : 10f;
+            if (alarmAudio != null)
+            {
+                alarmAudio.UpdateDrillAudio(distToFire, breathingSmoke, dt);
             }
 
             if (fireHazard != null)
@@ -428,13 +578,15 @@ namespace FireDrill
             }
 
             UpdateTimerCache();
-            drillUi.ShowDrillHud(cachedTimerText, currentHint, fpsMeter.CachedLabel);
+            float currentAir = airModel != null ? airModel.Air : 1.0f;
+            drillUi.ShowDrillHud(cachedTimerText, currentHint, fpsMeter.CachedLabel, currentAir);
         }
 
         void FinishDrill(bool reachedAssemblyPoint, string failReason)
         {
+            if (alarmAudio != null) alarmAudio.StopDrillAudio();
             state = DrillState.Result;
-            DrillResultData result = DrillResultBuilder.Build(
+            lastResult = DrillResultBuilder.Build(
                 reachedAssemblyPoint,
                 failReason,
                 drillElapsed,
@@ -443,14 +595,14 @@ namespace FireDrill
                 bagTrap != null && bagTrap.TriggeredOnce,
                 touchedFire,
                 exitZone != null && exitZone.ReachedDoorB,
-                true,
-                1.0f,
+                airModel == null || !airModel.EverBreathedSmoke,
+                airModel != null ? airModel.MinAir : 1.0f,
                 fpsMeter.AverageDrillFps,
                 fpsMeter.MinDrillFps,
                 database.tuning);
 
             CleanupSpawned();
-            drillUi.ShowResult(result);
+            drillUi.ShowResult(lastResult);
         }
 
         void UpdateTimerCache()
@@ -466,6 +618,8 @@ namespace FireDrill
         void CleanupSpawned()
         {
             fireHazard = null;
+            smokeLayer = null;
+            airModel = null;
             bagTrap = null;
             exitZone = null;
             if (spawnedRoot != null)

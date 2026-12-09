@@ -25,6 +25,9 @@ namespace FireDrill
         Text timerText;
         Text hintText;
         Text fpsText;
+        RectTransform airFillRt;
+        Image airFillImage;
+        Image vignetteOverlay;
         Image redFlashOverlay;
         float redFlashAlpha;
 
@@ -32,6 +35,15 @@ namespace FireDrill
         Text resultHeaderText;
         Text resultStatsText;
         Text resultActionsText;
+
+        GameObject debriefPanel;
+        Text debriefProgressText;
+        Text debriefQuestionText;
+        Button[] debriefOptionButtons;
+        Text[] debriefOptionTexts;
+
+        GameObject quizResultPanel;
+        Text quizScoreText;
 
         Rect lastSafeArea;
         Font fallbackFont;
@@ -43,6 +55,7 @@ namespace FireDrill
         public event Action OnDebriefClicked;
         public event Action OnTryAgainClicked;
         public event Action OnHomeClicked;
+        public event Action<int> OnDebriefOptionClicked;
 
         void Awake()
         {
@@ -94,6 +107,9 @@ namespace FireDrill
             BuildCountdownPanel();
             BuildHudPanel();
             BuildResultPanel();
+            BuildDebriefPanel();
+            BuildQuizResultPanel();
+            BuildVignetteOverlay();
             BuildRedFlashOverlay();
             HideAll();
         }
@@ -293,6 +309,121 @@ namespace FireDrill
             fpsRt.anchorMax = new Vector2(0.35f, 0.08f);
             fpsRt.offsetMin = Vector2.zero;
             fpsRt.offsetMax = Vector2.zero;
+
+            var airBg = new GameObject("AirBarBg", typeof(RectTransform), typeof(Image));
+            airBg.transform.SetParent(hudPanel.transform, false);
+            var airBgRt = airBg.GetComponent<RectTransform>();
+            airBgRt.anchorMin = new Vector2(0.04f, 0.80f);
+            airBgRt.anchorMax = new Vector2(0.96f, 0.835f);
+            airBgRt.offsetMin = Vector2.zero;
+            airBgRt.offsetMax = Vector2.zero;
+            airBg.GetComponent<Image>().color = new Color(0.12f, 0.14f, 0.18f, 0.85f);
+
+            var airFill = new GameObject("AirBarFill", typeof(RectTransform), typeof(Image));
+            airFill.transform.SetParent(airBg.transform, false);
+            airFillRt = airFill.GetComponent<RectTransform>();
+            airFillRt.anchorMin = Vector2.zero;
+            airFillRt.anchorMax = Vector2.one;
+            airFillRt.offsetMin = Vector2.zero;
+            airFillRt.offsetMax = Vector2.zero;
+            airFillImage = airFill.GetComponent<Image>();
+            airFillImage.color = new Color(0.25f, 0.78f, 0.95f);
+
+            var airLbl = CreateText(airBg.transform, UiText.AirLabel, 24, TextAnchor.MiddleCenter, Color.white);
+            var airLblRt = airLbl.rectTransform;
+            airLblRt.anchorMin = Vector2.zero;
+            airLblRt.anchorMax = Vector2.one;
+            airLblRt.offsetMin = Vector2.zero;
+            airLblRt.offsetMax = Vector2.zero;
+        }
+
+        void BuildDebriefPanel()
+        {
+            debriefPanel = CreatePanel("DebriefPanel", new Color(0.08f, 0.10f, 0.14f, 0.96f));
+            AddVerticalGroup(debriefPanel, 48, 26f);
+
+            debriefProgressText = CreateText(debriefPanel.transform, "Question 1 / 8", 34, TextAnchor.MiddleCenter, new Color(0.70f, 0.85f, 1f));
+            debriefProgressText.gameObject.AddComponent<LayoutElement>().preferredHeight = 70f;
+
+            debriefQuestionText = CreateText(debriefPanel.transform, string.Empty, 40, TextAnchor.MiddleCenter, Color.white);
+            debriefQuestionText.gameObject.AddComponent<LayoutElement>().preferredHeight = 260f;
+
+            debriefOptionButtons = new Button[4];
+            debriefOptionTexts = new Text[4];
+            for (int i = 0; i < 4; i++)
+            {
+                int optIdx = i;
+                var btn = CreateButton(debriefPanel.transform, "Option " + (i + 1), new Color(0.18f, 0.34f, 0.52f), 32, 160f, () => OnDebriefOptionClicked?.Invoke(optIdx));
+                debriefOptionButtons[i] = btn;
+                debriefOptionTexts[i] = btn.GetComponentInChildren<Text>();
+            }
+        }
+
+        void BuildQuizResultPanel()
+        {
+            quizResultPanel = CreatePanel("QuizResultPanel", new Color(0.08f, 0.10f, 0.14f, 0.96f));
+            AddVerticalGroup(quizResultPanel, 64, 42f);
+
+            var title = CreateText(quizResultPanel.transform, UiText.QuizCompleteTitle, 54, TextAnchor.MiddleCenter, Color.white);
+            title.gameObject.AddComponent<LayoutElement>().preferredHeight = 140f;
+
+            quizScoreText = CreateText(quizResultPanel.transform, "8 / 8", 72, TextAnchor.MiddleCenter, new Color(0.35f, 0.95f, 0.45f));
+            quizScoreText.gameObject.AddComponent<LayoutElement>().preferredHeight = 180f;
+
+            CreateButton(quizResultPanel.transform, UiText.PlayAgainButton, new Color(0.82f, 0.42f, 0.14f), 42, 146f, () => OnTryAgainClicked?.Invoke());
+            CreateButton(quizResultPanel.transform, UiText.HomeButton, new Color(0.28f, 0.32f, 0.38f), 42, 146f, () => OnHomeClicked?.Invoke());
+        }
+
+        void BuildVignetteOverlay()
+        {
+            var go = new GameObject("SmokeVignetteOverlay", typeof(RectTransform), typeof(RawImage));
+            var rt = go.GetComponent<RectTransform>();
+            go.transform.SetParent(canvas.transform, false);
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            var raw = go.GetComponent<RawImage>();
+            raw.texture = CreateVignetteTexture();
+            raw.color = new Color(0.08f, 0.08f, 0.10f, 0f);
+            raw.raycastTarget = false;
+            // Store via a helper Image or keep RawImage reference; let's use Image with Sprite instead for uniform color control.
+            Destroy(go);
+
+            var imgGo = new GameObject("SmokeVignetteOverlay", typeof(RectTransform), typeof(Image));
+            imgGo.transform.SetParent(canvas.transform, false);
+            var imgRt = imgGo.GetComponent<RectTransform>();
+            imgRt.anchorMin = Vector2.zero;
+            imgRt.anchorMax = Vector2.one;
+            imgRt.offsetMin = Vector2.zero;
+            imgRt.offsetMax = Vector2.zero;
+
+            Texture2D tex = CreateVignetteTexture();
+            vignetteOverlay = imgGo.GetComponent<Image>();
+            vignetteOverlay.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+            vignetteOverlay.color = new Color(1f, 1f, 1f, 0f);
+            vignetteOverlay.raycastTarget = false;
+        }
+
+        static Texture2D CreateVignetteTexture()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float center = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - center) / center;
+                    float dy = (y - center) / center;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float edge = Mathf.Clamp01((r - 0.35f) / 0.75f);
+                    tex.SetPixel(x, y, new Color(0.05f, 0.05f, 0.07f, edge * edge));
+                }
+            }
+            tex.Apply(false, true);
+            return tex;
         }
 
         void BuildResultPanel()
@@ -337,6 +468,9 @@ namespace FireDrill
             countdownPanel.SetActive(false);
             hudPanel.SetActive(false);
             resultPanel.SetActive(false);
+            debriefPanel.SetActive(false);
+            quizResultPanel.SetActive(false);
+            SetVignetteAlpha(0f);
         }
 
         public void ShowStart()
@@ -398,7 +532,7 @@ namespace FireDrill
             countdownPanel.SetActive(true);
         }
 
-        public void ShowDrillHud(string cachedTimer, string hint, string cachedFps)
+        public void ShowDrillHud(string cachedTimer, string hint, string cachedFps, float airNormalized)
         {
             if (!hudPanel.activeSelf)
             {
@@ -409,6 +543,50 @@ namespace FireDrill
             timerText.text = cachedTimer;
             hintText.text = hint;
             fpsText.text = cachedFps;
+
+            if (airFillRt != null)
+            {
+                float clamped = Mathf.Clamp01(airNormalized);
+                airFillRt.anchorMax = new Vector2(clamped, 1f);
+                airFillImage.color = clamped > 0.35f
+                    ? new Color(0.25f, 0.78f, 0.95f)
+                    : new Color(0.95f, 0.32f, 0.22f);
+                SetVignetteAlpha((1f - clamped) * 0.9f);
+            }
+        }
+
+        public void SetVignetteAlpha(float alpha)
+        {
+            if (vignetteOverlay != null)
+            {
+                vignetteOverlay.color = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha));
+            }
+        }
+
+        public void ShowDebriefQuestion(int index, int total, string questionText, string[] options)
+        {
+            HideAll();
+            debriefProgressText.text = $"Question {index + 1} / {total}";
+            debriefQuestionText.text = questionText;
+
+            for (int i = 0; i < debriefOptionButtons.Length; i++)
+            {
+                bool active = options != null && i < options.Length;
+                debriefOptionButtons[i].gameObject.SetActive(active);
+                if (active)
+                {
+                    debriefOptionTexts[i].text = options[i];
+                }
+            }
+
+            debriefPanel.SetActive(true);
+        }
+
+        public void ShowQuizResult(int correct, int total)
+        {
+            HideAll();
+            quizScoreText.text = $"{correct} / {total}";
+            quizResultPanel.SetActive(true);
         }
 
         public void TriggerRedFlash()

@@ -20,6 +20,13 @@ namespace FireDrill
         public float CurrentRadius { get; private set; }
         public Vector3 Center => center;
 
+        public void ReduceEmission(float multiplier)
+        {
+            if (flameParticles == null) return;
+            var emission = flameParticles.emission;
+            emission.rateOverTime = emission.rateOverTime.constant * multiplier;
+        }
+
         public FireHazard(
             Vector3 center,
             float radiusScale,

@@ -29,8 +29,14 @@ namespace FireDrill
         public const string HintHoldAssembly = "Hold position at the assembly point...";
 
         public const string FailBurned = "Burned";
+        public const string FailSmoke = "Smoke inhalation";
         public const string FailTimeout = "Time is up";
         public const string FailLowScore = "Score below 70";
+        public const string HintStayLow = "Stay low under the smoke";
+        public const string PerformanceModeNotice = "Performance mode";
+        public const string AirLabel = "AIR";
+        public const string PlayAgainButton = "Play again";
+        public const string QuizCompleteTitle = "Debrief Complete";
 
         public const string PassTitle = "PASS";
         public const string FailTitle = "FAIL";
