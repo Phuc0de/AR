@@ -33,11 +33,12 @@ namespace FireDrill.Editor
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
             PlayerSettings.Android.optimizedFramePacing = true;
             PlayerSettings.SetApplicationIdentifier(androidTarget, "com.firedrill.ar");
+            PlayerSettings.productName = "Fire & Emergency Safety Drill";
 
             EnsureAlwaysIncludedShaders();
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[FireDrill] Applied Android build settings (IL2CPP, ARM64, API 24, OpenGLES3, Portrait, Frame Pacing, com.firedrill.ar, AlwaysIncludedShaders).");
+            Debug.Log("[FireDrill] Applied Android build settings (IL2CPP, ARM64, API 26, OpenGLES3, Portrait, Frame Pacing, com.firedrill.ar, AlwaysIncludedShaders).");
         }
 
         [MenuItem("Fire Drill/Android/Build APK")]
@@ -54,8 +55,7 @@ namespace FireDrill.Editor
 
             if (enabledScenes.Count == 0)
             {
-                Debug.LogError("[FireDrill] No enabled scenes in EditorBuildSettings. Run 'Fire Drill/Setup AR Drill Scene' first.");
-                return;
+                throw new BuildFailedException("[FireDrill] No enabled scenes in EditorBuildSettings. Run 'Fire Drill/Setup AR Drill Scene' first.");
             }
 
             Directory.CreateDirectory("Builds");
@@ -74,8 +74,14 @@ namespace FireDrill.Editor
             }
             else
             {
-                Debug.LogError($"[FireDrill] APK build failed: {report.summary.result}");
+                throw new BuildFailedException($"[FireDrill] APK build failed: {report.summary.result}");
             }
+        }
+
+        public static void BuildApkForBatchmode()
+        {
+            ApplyBuildSettings();
+            BuildApk();
         }
 
         static void EnsureAlwaysIncludedShaders()

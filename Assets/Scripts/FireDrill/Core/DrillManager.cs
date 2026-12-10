@@ -61,6 +61,7 @@ namespace FireDrill
         string cachedTimerText = "00:00";
         string currentHint = UiText.DrillStartedHint;
         int hazardContacts;
+        int wrongActions;
         bool touchedFire;
 
         void Awake()
@@ -308,7 +309,7 @@ namespace FireDrill
 
         void HandleCalibrateStartTap()
         {
-            if (!TouchInput.Begin(out Vector2 tapPos)) return;
+            if (!TouchInput.Begin(out Vector2 tapPos) || TouchInput.IsPointerOverUi()) return;
 
             if (!calibration.TryRaycastFloor(tapPos, arCamera, raycastManager, out Vector3 hitPoint))
             {
@@ -326,7 +327,7 @@ namespace FireDrill
 
         void HandleCalibrateEndTap()
         {
-            if (!TouchInput.Begin(out Vector2 tapPos)) return;
+            if (!TouchInput.Begin(out Vector2 tapPos) || TouchInput.IsPointerOverUi()) return;
 
             if (!calibration.TryRaycastFloor(tapPos, arCamera, raycastManager, out Vector3 hitPoint))
             {
@@ -470,6 +471,7 @@ namespace FireDrill
             pathSampleTimer = 0f;
             lastTimerWhole = -1;
             hazardContacts = 0;
+            wrongActions = 0;
             touchedFire = false;
             lastResult = null;
             csvWrittenForRun = false;
@@ -565,6 +567,10 @@ namespace FireDrill
 
                 if (completedAssembly)
                 {
+                    if (!exitZone.ReachedDoorB)
+                    {
+                        wrongActions++;
+                    }
                     FinishDrill(true, string.Empty);
                     return;
                 }
@@ -591,7 +597,7 @@ namespace FireDrill
                 failReason,
                 drillElapsed,
                 hazardContacts,
-                0,
+                wrongActions,
                 bagTrap != null && bagTrap.TriggeredOnce,
                 touchedFire,
                 exitZone != null && exitZone.ReachedDoorB,

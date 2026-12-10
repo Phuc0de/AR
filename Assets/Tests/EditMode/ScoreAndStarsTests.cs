@@ -38,5 +38,51 @@ namespace FireDrill.Tests
             Assert.AreEqual(1, DrillMath.Stars(70f, true));
             Assert.AreEqual(0, DrillMath.Stars(95f, false));
         }
+
+        [Test]
+        public void ResultBuilder_RequiresDoorBBeforePassing()
+        {
+            var result = DrillResultBuilder.Build(
+                reachedAssemblyPoint: true,
+                failReason: string.Empty,
+                elapsedSeconds: 30f,
+                hazardContacts: 0,
+                wrongActions: 1,
+                touchedBag: false,
+                touchedFire: false,
+                reachedDoorB: false,
+                stayedUnderSmoke: true,
+                minAir: 1f,
+                fpsAvg: 60f,
+                fpsMin: 60f,
+                tuning: new TuningConfig());
+
+            Assert.IsFalse(result.passed);
+            Assert.AreEqual(UiText.FailMissedExit, result.failReason);
+            Assert.AreEqual(1, result.wrongActions);
+            Assert.AreEqual(90f, result.score, 1e-4f);
+        }
+
+        [Test]
+        public void ResultBuilder_DoesNotReportLowScoreWhenAssemblyWasNotReached()
+        {
+            var result = DrillResultBuilder.Build(
+                reachedAssemblyPoint: false,
+                failReason: string.Empty,
+                elapsedSeconds: 30f,
+                hazardContacts: 0,
+                wrongActions: 0,
+                touchedBag: false,
+                touchedFire: false,
+                reachedDoorB: true,
+                stayedUnderSmoke: true,
+                minAir: 1f,
+                fpsAvg: 60f,
+                fpsMin: 60f,
+                tuning: new TuningConfig());
+
+            Assert.IsFalse(result.passed);
+            Assert.AreEqual(UiText.FailNotReachedAssemblyPoint, result.failReason);
+        }
     }
 }

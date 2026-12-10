@@ -208,6 +208,9 @@ namespace FireDrill
             var note = CreateText(startPanel.transform, UiText.ClearAreaNote, 36, TextAnchor.MiddleCenter, new Color(0.85f, 0.90f, 0.95f));
             note.gameObject.AddComponent<LayoutElement>().preferredHeight = 120f;
 
+            var safetyNote = CreateText(startPanel.transform, UiText.SafetyNote, 26, TextAnchor.MiddleCenter, new Color(1f, 0.78f, 0.55f));
+            safetyNote.gameObject.AddComponent<LayoutElement>().preferredHeight = 140f;
+
             CreateButton(startPanel.transform, UiText.StartButton, new Color(0.85f, 0.25f, 0.15f), 48, 160f, () => OnStartClicked?.Invoke());
         }
 
@@ -614,7 +617,8 @@ namespace FireDrill
             resultStatsText.text =
                 $"Score: {Mathf.RoundToInt(result.score)} / 100\n" +
                 $"Time: {mins:00}:{secs:00}\n" +
-                $"Hazard contacts: {result.hazardContacts}   Min air: {Mathf.RoundToInt(result.minAir * 100f)}%\n" +
+                $"Hazard contacts: {result.hazardContacts}   Wrong actions: {result.wrongActions}\n" +
+                $"Min air: {Mathf.RoundToInt(result.minAir * 100f)}%\n" +
                 $"FPS Avg: {result.fpsAvg:F1}   Min: {result.fpsMin:F1}";
 
             var sb = new System.Text.StringBuilder();

@@ -6,6 +6,7 @@ namespace FireDrill
         public const string AppTitle = "Fire & Emergency Safety Drill";
         public const string StartButton = "Start";
         public const string ClearAreaNote = "Clear a free area of about 4 x 6 m";
+        public const string SafetyNote = "Training simulation only. Use in a clear, supervised area. Never use during a real emergency.";
         public const string SelectScenarioTitle = "Select Scenario";
         public const string ComingSoon = "Coming soon";
         public const string BackButton = "Back";
@@ -32,6 +33,8 @@ namespace FireDrill
         public const string FailSmoke = "Smoke inhalation";
         public const string FailTimeout = "Time is up";
         public const string FailLowScore = "Score below 70";
+        public const string FailMissedExit = "Did not evacuate through Door B";
+        public const string FailNotReachedAssemblyPoint = "Did not reach the assembly point";
         public const string HintStayLow = "Stay low under the smoke";
         public const string PerformanceModeNotice = "Performance mode";
         public const string AirLabel = "AIR";
@@ -50,7 +53,7 @@ namespace FireDrill
         public const string ActionTouchedFire = "Entered the fire hazard zone";
         public const string ActionUsedDoorB = "Went to exit B, the clear exit";
         public const string ActionMissedDoorB = "Did not reach exit B";
-        public const string ActionStayedUnderSmoke = "Stayed under the smoke layer";
+        public const string ActionAvoidedSmoke = "Avoided breathing smoke";
         public const string ActionBreathedSmoke = "Breathed smoke above the safe layer";
     }
 }

@@ -51,10 +51,23 @@ namespace FireDrill
                 tuning.scoreWrongActionPenalty,
                 tuning.scoreTimePenaltyPerSecond);
 
-            bool passed = string.IsNullOrEmpty(failReason) && DrillMath.IsPass(reachedAssemblyPoint, score, tuning.passScore);
+            bool passed = string.IsNullOrEmpty(failReason)
+                && reachedDoorB
+                && DrillMath.IsPass(reachedAssemblyPoint, score, tuning.passScore);
             if (!passed && string.IsNullOrEmpty(failReason))
             {
-                failReason = UiText.FailLowScore;
+                if (!reachedDoorB)
+                {
+                    failReason = UiText.FailMissedExit;
+                }
+                else if (!reachedAssemblyPoint)
+                {
+                    failReason = UiText.FailNotReachedAssemblyPoint;
+                }
+                else
+                {
+                    failReason = UiText.FailLowScore;
+                }
             }
 
             int stars = DrillMath.Stars(score, passed, tuning.star3Score, tuning.star2Score, tuning.star1Score);
@@ -91,7 +104,7 @@ namespace FireDrill
             result.actions.Add(new DrillActionItem
             {
                 ok = stayedUnderSmoke,
-                text = stayedUnderSmoke ? UiText.ActionStayedUnderSmoke : UiText.ActionBreathedSmoke
+                text = stayedUnderSmoke ? UiText.ActionAvoidedSmoke : UiText.ActionBreathedSmoke
             });
 
             return result;

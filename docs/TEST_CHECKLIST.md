@@ -16,6 +16,8 @@ Record for each test run:
   - *Expected:* Cyan marker at `S`, green marker at `E`, countdown `3-2-1` starts, scenario objects spawn scaled down (`clamp(L/5, 0.7, 1.4)`).
 - [ ] **1.4 Large Room Calibration (~6.5 m):** Repeat in a ~6.5 m space.
   - *Expected:* Layout stretches proportionally along `S -> E`; hazards and exit radii scale up (clamped at `1.4x`).
+- [ ] **1.5 UI Tap Guard:** While calibrating, tap the instruction panel rather than the floor.
+  - *Expected:* No calibration marker is placed and calibration does not advance.
 
 ## 2. Hazards, Smoke & Core Mechanics
 - [ ] **2.1 Bag Trap:** Walk into the backpack zone `(0.06, 0.06)`.
@@ -34,11 +36,13 @@ Record for each test run:
 ## 3. Exit, Assembly Point, Result, Quiz & CSV
 - [ ] **3.1 Door B & Assembly Point (PASS):** Walk to Door B `(0.0, 1.0)` (green `EXIT` sign), then walk `1.5 m` past it into the green assembly circle and hold for `3 s`.
   - *Expected:* Door B shows `"Go to the assembly point"`; standing in the assembly circle grows the yellow progress ring for `3 s`, then shows **PASS** with score, stars (`3` if `>=90`, `2` if `>=80`, `1` if `>=70`), action checklist, and **Debrief / Try again / Home** buttons.
-- [ ] **3.2 Timeout (FAIL):** Wait in the room for `180 s` without finishing.
+- [ ] **3.2 Assembly Without Door B (FAIL):** Reach and hold at the assembly point without entering Door B's zone.
+  - *Expected:* **FAIL** with reason `"Did not evacuate through Door B"`; score includes one wrong-action penalty, shown in the result breakdown.
+- [ ] **3.3 Timeout (FAIL):** Wait in the room for `180 s` without finishing.
   - *Expected:* Drill ends as **FAIL** with reason `"Time is up"`.
-- [ ] **3.3 Debrief Quiz:** Tap **Debrief** on Result screen and answer all 8 questions.
+- [ ] **3.4 Debrief Quiz:** Tap **Debrief** on Result screen and answer all 8 questions.
   - *Expected:* Options are shuffled; after question 8, Quiz Result shows `correct / 8` with **Play again** and **Home**.
-- [ ] **3.4 CSV Log:** Pull `drill_log.csv` from `Application.persistentDataPath` (`adb shell run-as com.firedrill.ar cat files/drill_log.csv`).
+- [ ] **3.5 CSV Log:** Pull `drill_log.csv` from `Application.persistentDataPath` (`adb shell run-as com.firedrill.ar cat files/drill_log.csv`).
   - *Expected:* UTF-8 CSV row appended with `time,scenario,result,seconds,score,hazard_contacts,min_air,stars,fps_avg,fps_min,quiz_correct,quiz_total`.
 
 ## 4. Performance & FPS Test
