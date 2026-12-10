@@ -308,7 +308,7 @@ namespace FireDrill
 
         void HandleCalibrateStartTap()
         {
-            if (!TouchInput.Begin(out Vector2 tapPos) || TouchInput.IsPointerOverUi()) return;
+            if (!TouchInput.Begin(out Vector2 tapPos)) return;
 
             if (!calibration.TryRaycastFloor(tapPos, arCamera, raycastManager, out Vector3 hitPoint))
             {
@@ -326,7 +326,7 @@ namespace FireDrill
 
         void HandleCalibrateEndTap()
         {
-            if (!TouchInput.Begin(out Vector2 tapPos) || TouchInput.IsPointerOverUi()) return;
+            if (!TouchInput.Begin(out Vector2 tapPos)) return;
 
             if (!calibration.TryRaycastFloor(tapPos, arCamera, raycastManager, out Vector3 hitPoint))
             {

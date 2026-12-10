@@ -131,7 +131,7 @@ namespace FireDrill
             safeAreaRoot.offsetMax = Vector2.zero;
         }
 
-        GameObject CreatePanel(string panelName, Color backgroundColor)
+        GameObject CreatePanel(string panelName, Color backgroundColor, bool blockRaycasts = true)
         {
             var go = new GameObject(panelName, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(safeAreaRoot, false);
@@ -140,7 +140,9 @@ namespace FireDrill
             rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
-            go.GetComponent<Image>().color = backgroundColor;
+            var img = go.GetComponent<Image>();
+            img.color = backgroundColor;
+            img.raycastTarget = blockRaycasts;
             return go;
         }
 
@@ -156,6 +158,7 @@ namespace FireDrill
             txt.color = color;
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
             txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
             return txt;
         }
 
@@ -227,7 +230,7 @@ namespace FireDrill
 
         void BuildScanPanel()
         {
-            scanPanel = CreatePanel("ScanPanel", new Color(0f, 0f, 0f, 0.35f));
+            scanPanel = CreatePanel("ScanPanel", new Color(0f, 0f, 0f, 0.35f), false);
             AddVerticalGroup(scanPanel, 48, 28f);
 
             var title = CreateText(scanPanel.transform, UiText.ScanFloorTitle, 52, TextAnchor.MiddleCenter, Color.white);
@@ -239,7 +242,7 @@ namespace FireDrill
 
         void BuildCalibrationPanel()
         {
-            calibrationPanel = CreatePanel("CalibrationPanel", Color.clear);
+            calibrationPanel = CreatePanel("CalibrationPanel", Color.clear, false);
 
             var topBar = new GameObject("CalibrationTopBar", typeof(RectTransform), typeof(Image));
             topBar.transform.SetParent(calibrationPanel.transform, false);
@@ -248,7 +251,9 @@ namespace FireDrill
             rt.anchorMax = new Vector2(0.96f, 0.96f);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
-            topBar.GetComponent<Image>().color = new Color(0.06f, 0.08f, 0.12f, 0.80f);
+            var topBarImg = topBar.GetComponent<Image>();
+            topBarImg.color = new Color(0.06f, 0.08f, 0.12f, 0.80f);
+            topBarImg.raycastTarget = false;
             AddVerticalGroup(topBar, 24, 12f);
 
             calibrationInstructionText = CreateText(topBar.transform, UiText.CalibrateStartInstruction, 38, TextAnchor.MiddleCenter, Color.white);
@@ -260,7 +265,7 @@ namespace FireDrill
 
         void BuildCountdownPanel()
         {
-            countdownPanel = CreatePanel("CountdownPanel", new Color(0f, 0f, 0f, 0.45f));
+            countdownPanel = CreatePanel("CountdownPanel", new Color(0f, 0f, 0f, 0.45f), false);
             countdownText = CreateText(countdownPanel.transform, "3", 160, TextAnchor.MiddleCenter, Color.white);
             var rt = countdownText.rectTransform;
             rt.anchorMin = Vector2.zero;
@@ -271,7 +276,7 @@ namespace FireDrill
 
         void BuildHudPanel()
         {
-            hudPanel = CreatePanel("HudPanel", Color.clear);
+            hudPanel = CreatePanel("HudPanel", Color.clear, false);
 
             var topPanel = new GameObject("HudTop", typeof(RectTransform), typeof(Image));
             topPanel.transform.SetParent(hudPanel.transform, false);
@@ -280,7 +285,9 @@ namespace FireDrill
             topRt.anchorMax = new Vector2(0.97f, 0.98f);
             topRt.offsetMin = Vector2.zero;
             topRt.offsetMax = Vector2.zero;
-            topPanel.GetComponent<Image>().color = new Color(0.06f, 0.08f, 0.12f, 0.75f);
+            var topPanelImg = topPanel.GetComponent<Image>();
+            topPanelImg.color = new Color(0.06f, 0.08f, 0.12f, 0.75f);
+            topPanelImg.raycastTarget = false;
 
             timerText = CreateText(topPanel.transform, "00:00", 48, TextAnchor.UpperLeft, Color.white);
             var timerRt = timerText.rectTransform;

@@ -37,7 +37,7 @@ namespace FireDrill
             if (raycastManager != null)
             {
                 hits.Clear();
-                if (raycastManager.Raycast(screenPosition, hits, TrackableType.PlaneWithinPolygon) && hits.Count > 0)
+                if (raycastManager.Raycast(screenPosition, hits, TrackableType.PlaneWithinPolygon | TrackableType.PlaneWithinBounds) && hits.Count > 0)
                 {
                     hitPoint = hits[0].pose.position;
                     return true;
